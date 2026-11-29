@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -28,7 +28,6 @@ import { ProfileForm } from "./pages/ProfileForm";
 import { Agenda } from "./pages/Agenda";
 import { Connections } from "./pages/Connections";
 import { Room } from "./pages/Room";
-import { SharedRoom } from "./pages/SharedRoom";
 import { useAccount } from "./shared/accounts";
 import { saveGoogleDraft, restoreGoogleDraft } from "./shared/googleDraft";
 import { AccountPanel } from "./shared/AccountPanel";
@@ -54,6 +53,8 @@ import { DevicePush } from "./notifications/DevicePush";
 import { prepareServiceWorker } from "./notifications/pushClient";
 import { NoticeCenter } from "./notifications/NoticeCenter";
 import { RealNoticeCenter, useRealNotices } from "./notifications/RealNoticeCenter";
+import { RoomLoadBoundary } from "./shared/RoomLoadBoundary";
+const SharedRoom = lazy(() => import("./pages/SharedRoom").then((module) => ({ default: module.SharedRoom })));
 type Page =
   | "plaza"
   | "discover"
@@ -736,14 +737,18 @@ function App() {
             />
           )}
           {sharedEnabled && page === "shared" && (
-            <SharedRoom
-              key={scheduledMeeting?.id || "default"}
-              {...stickerActions}
-              scheduled={realPlazaEnabled ? scheduledMeeting : undefined}
-              profile={participationProfile}
-              onProfile={() => prepareProfile("shared")}
-              onConnections={() => navigate("connections")}
-            />
+            <RoomLoadBoundary returnToMeetings={realPlazaEnabled && !!scheduledMeeting}>
+              <Suspense fallback={<p role="status">Cargando encuentro…</p>}>
+                <SharedRoom
+                  key={scheduledMeeting?.id || "default"}
+                  {...stickerActions}
+                  scheduled={realPlazaEnabled ? scheduledMeeting : undefined}
+                  profile={participationProfile}
+                  onProfile={() => prepareProfile("shared")}
+                  onConnections={() => navigate("connections")}
+                />
+              </Suspense>
+            </RoomLoadBoundary>
           )}
           {page === "discover" && realPlazaEnabled && <RealMeetings onEnter={(meeting) => { setScheduledMeeting(meeting); navigate("shared"); }} onAccess={() => setAccessOpen(true)} />}
           {page === "discover" && !realPlazaEnabled && (

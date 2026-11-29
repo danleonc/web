@@ -40,6 +40,13 @@ jobs:
           VITE_ENTRE_PLAZA_REAL: '1'
       - name: Install Chromium for browser checks
         run: npx playwright install --with-deps chromium --only-shell
+      - name: Exercise deferred room loading and recovery
+        run: npx playwright test --config playwright.pilot.config.ts tests/pilot-lazy-room.spec.ts
+        env:
+          PLAYWRIGHT_BUNDLED_BROWSER: '1'
+          NEXAFIA_TEST_PLAZA: '1'
+      - name: Exercise scheduled meeting recovery
+        run: npx playwright test --config playwright.real-plaza.config.ts -g 'una convocatoria programada se puede reservar y abrir como encuentro compartido'
       - name: Exercise shared Plaza and connections
         run: npx playwright test --config playwright.real-plaza.config.ts -g 'dos cuentas comparten publicaciones y respuestas tras recargar|dos personas aceptan una solicitud antes de conversar en privado|recorrido integra Plaza, conexión y encuentro entre cuentas'
       - name: Exercise live Plaza listing
@@ -48,6 +55,15 @@ jobs:
         run: npx playwright test --config playwright.real-plaza.config.ts -g 'Plaza informa y recupera una interrupción'
       - name: Exercise group continuity and reminders
         run: npx playwright test --config playwright.room-continuity.config.ts -g 'al terminar un encuentro se puede solicitar una conexión'
+      - name: Build account-based shared room
+        run: npm run build:pilot
+        env:
+          VITE_ENTRE_PLAZA_REAL: '0'
+      - name: Exercise account-based shared room
+        run: npx playwright test --config playwright.pilot.config.ts tests/pilot-shared.spec.ts tests/pilot-lazy-room.spec.ts
+        env:
+          PLAYWRIGHT_BUNDLED_BROWSER: '1'
+          NEXAFIA_TEST_PLAZA: '0'
       - name: Scan changes for secrets
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
         env:

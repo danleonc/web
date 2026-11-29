@@ -685,7 +685,14 @@ test("una convocatoria programada se puede reservar y abrir como encuentro compa
     const meetingCard = participant.getByRole('article').filter({hasText:'¿Y si pudieras vivir otra vida?'}).last();
     await meetingCard.getByRole("button", { name: "Reservar encuentro" }).click();
     await expect(participant.getByText("Reserva confirmada", { exact: true })).toBeVisible();
+    await participant.route('**/assets/SharedRoom-*.js', route => route.abort('failed'));
     await meetingCard.getByRole("button", { name: "Entrar al encuentro" }).click();
+    await expect(participant.getByRole('alert')).toContainText('No pudimos cargar el encuentro');
+    await participant.unroute('**/assets/SharedRoom-*.js');
+    await participant.getByRole('button', { name: 'Recargar página' }).click();
+    await expect(participant).toHaveURL(/#discover$/);
+    await expect(meetingCard.getByRole('button', { name: 'Entrar al encuentro' })).toBeVisible();
+    await meetingCard.getByRole('button', { name: 'Entrar al encuentro' }).click();
     await participant.getByLabel(/Entiendo que esta prueba comparte/).check();
     await participant.getByRole("button", { name: "Conectar con esta sala" }).click();
     await expect(participant.getByText("Conectado al servidor", { exact: true })).toBeVisible();
