@@ -678,7 +678,9 @@ test("una convocatoria programada se puede reservar y abrir como encuentro compa
     await moderator.getByLabel("Fecha y hora del encuentro").fill(time);
     await moderator.getByRole("button", { name: "Crear convocatoria" }).click();
     await expect(moderator.getByText("Convocatoria creada.", { exact: true })).toBeVisible();
-    const participant = await user.newPage(); await participant.goto("/#discover");
+    const participant = await user.newPage();
+    if (info.project.name === 'mobile') await participant.setViewportSize({ width: 320, height: 720 });
+    await participant.goto("/#discover");
     await expect(participant.getByText(/Lo que compartes se guarda solo en este navegador/)).toHaveCount(0);
     expect((await new AxeBuilder({ page: participant }).include(".real-plaza").withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
     await participant.screenshot({ path: info.outputPath("encuentros.png"), fullPage: true });
@@ -688,8 +690,12 @@ test("una convocatoria programada se puede reservar y abrir como encuentro compa
     await participant.route('**/assets/SharedRoom-*.js', route => route.abort('failed'));
     await meetingCard.getByRole("button", { name: "Entrar al encuentro" }).click();
     await expect(participant.getByRole('alert')).toContainText('No pudimos cargar el encuentro');
+    await expect(participant.getByRole('alert')).toContainText('volver a entrar desde Encuentros');
+    expect((await new AxeBuilder({ page: participant }).include('[role="alert"]').withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
+    expect(await participant.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await participant.unroute('**/assets/SharedRoom-*.js');
-    await participant.getByRole('button', { name: 'Recargar página' }).click();
+    await participant.getByRole('button', { name: 'Recargar página' }).focus();
+    await participant.keyboard.press('Enter');
     await expect(participant).toHaveURL(/#discover$/);
     await expect(meetingCard.getByRole('button', { name: 'Entrar al encuentro' })).toBeVisible();
     await meetingCard.getByRole('button', { name: 'Entrar al encuentro' }).click();
