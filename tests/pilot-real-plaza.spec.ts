@@ -972,6 +972,40 @@ test("una cancelación muestra el motivo a la persona con reserva", async ({ bro
   } finally { await mod.close(); await user.close(); }
 });
 
+test('encuentros permite recuperar una lista que no pudo cargarse', async ({browser},info) => {
+ const person=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
+ try {
+  await register(person,`meetings_retry_${info.project.name}`);const page=await person.newPage();
+  if(info.project.name==='mobile') await page.setViewportSize({width:320,height:720});
+  await page.route('**/api/activities?*',route=>route.fulfill({status:503,json:{error:'temporary'}}),{times:1});
+  await page.goto('/#discover');const section=page.locator('section').filter({has:page.getByRole('heading',{name:'Próximos encuentros'})});
+  await expect(section.getByRole('alert')).toContainText('No pudimos cargar los encuentros');
+  await expect(section.getByText('Por ahora no hay convocatorias programadas.')).toHaveCount(0);
+  expect((await new AxeBuilder({page}).include('section.real-plaza-panel').withTags(['wcag2a','wcag2aa']).analyze()).violations).toEqual([]);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath('encuentros-error.png'),fullPage:true});
+  const recovery=page.waitForResponse(r=>r.url().includes('/api/activities?')&&r.status()===200);
+  await section.getByRole('button',{name:'Reintentar'}).focus();await page.keyboard.press('Enter');await recovery;
+  await expect(section.getByRole('alert')).toHaveCount(0);
+  await expect(section.getByText('Cargando encuentros…')).toHaveCount(0);
+ } finally {await person.close();}
+});
+
+test('encuentros descarta un fallo anterior tras actualizar la lista', async ({browser},info) => {
+ const person=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
+ let release!:()=>void;const pending=new Promise<void>(resolve=>{release=resolve;});
+ try {
+  await register(person,`meetings_race_${info.project.name}`);const page=await person.newPage();let calls=0;
+  await page.route('**/api/activities?*',async route=>{calls++;if(calls===1){await pending;await route.fulfill({status:503,json:{error:'temporary'}});}else await route.continue();});
+  await page.goto('/#discover');await expect.poll(()=>calls).toBe(1);
+  const section=page.locator('section').filter({has:page.getByRole('heading',{name:'Próximos encuentros'})});
+  await expect.poll(()=>calls,{timeout:12000}).toBeGreaterThan(1);
+  await expect(section.getByText('Cargando encuentros…')).toHaveCount(0);
+  const response=page.waitForResponse(r=>r.url().includes('/api/activities?')&&r.status()===503);release();await response;
+  await page.waitForTimeout(150);await expect(section.getByRole('alert')).toHaveCount(0);
+ } finally {release();await person.close();}
+});
+
 test('reencuentros permite reintentar una carga fallida sin mostrar una bandeja vacía falsa', async ({browser},info) => {
  const person=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
  try {

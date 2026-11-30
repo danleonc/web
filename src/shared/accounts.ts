@@ -105,7 +105,8 @@ function useAccountState() {
   const [activeRoom, setActiveRoom] = useState(false);
   const [activities, setActivities] = useState<Offering[]>([]);
   const [activityOffset, setActivityOffset] = useState(0);
-  const [activityPageLoading, setActivityPageLoading] = useState(false);
+  const [activityPageLoading, setActivityPageLoading] = useState(true);
+  const [activityLoadError, setActivityLoadError] = useState(false);
   const [nextActivityOffset, setNextActivityOffset] = useState<number | null>(null);
   const activityOffsetRef = useRef(0);
   const activityAccountRef = useRef<string | null>(null);
@@ -116,18 +117,23 @@ function useAccountState() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const generation = useRef(0);
+  const refreshVersion = useRef(0);
   const historyVersion = useRef(0);
   const busyRef = useRef(false);
   const refresh = useCallback(async () => {
     if (!accountsEnabled) return;
     const current = generation.current;
+    const version = ++refreshVersion.current;
+    const isCurrent = () => current === generation.current && version === refreshVersion.current;
+    let loadingActivities = false;
     try {
       const response = await fetch("/api/session", {
         credentials: "same-origin",
       });
-      if (current !== generation.current) return;
+      if (!isCurrent()) return;
       if (response.status === 401 || response.status === 403) {
         setActivityPageLoading(false);
+        setActivityLoadError(false);
         activityAccountRef.current = null; activityOffsetRef.current = 0; setActivityOffset(0); setNextActivityOffset(null);
         setAccount(null);
         setActivities([]);
@@ -138,7 +144,8 @@ function useAccountState() {
       }
       if (!response.ok) throw Error("El servidor no pudo consultar tu sesión.");
       const user = (await response.json()) as AccountView;
-      if (activityAccountRef.current !== user.id) { activityAccountRef.current = user.id; activityOffsetRef.current = 0; setActivityOffset(0); setNextActivityOffset(null); }
+      if (!isCurrent()) return;
+      if (activityAccountRef.current !== user.id) { activityAccountRef.current = user.id; activityOffsetRef.current = 0; setActivityOffset(0); setNextActivityOffset(null); setActivities([]); setActivityPageLoading(true); setActivityLoadError(false); }
       setAccount(user);
       if (user.restriction || !user.canParticipate) {
         setActivityPageLoading(false);
@@ -148,6 +155,7 @@ function useAccountState() {
         setLoaded(true);
         return;
       }
+      loadingActivities = true;
       const [offers, history] = await Promise.all([
         fetch(`/api/activities?offset=${activityOffsetRef.current}`),
         fetch("/api/history"),
@@ -158,17 +166,22 @@ function useAccountState() {
         offers.json(),
         history.json(),
       ]);
-      if (current !== generation.current) return;
+      if (!isCurrent()) return;
       setAccount(user);
       setActivities(offerData.activities);
+      setActivityLoadError(false);
+      setError(previous => previous === "No se pudieron actualizar tus encuentros." ? "" : previous);
       setActivityPageLoading(false);
       setNextActivityOffset(typeof offerData.nextOffset === "number" ? offerData.nextOffset : null);
       setRooms(historyData.rooms);
       setLoaded(true);
     } catch (e) {
-      if (current === generation.current) {
+      if (isCurrent()) {
         setActivityPageLoading(false);
-        setError(e instanceof Error ? e.message : "No se pudo conectar.");
+        if (loadingActivities) {
+          setActivityLoadError(true);
+          setError("No se pudieron actualizar tus encuentros.");
+        } else setError(e instanceof Error ? e.message : "No se pudo conectar.");
         setLoaded(true);
       }
     }
@@ -178,6 +191,7 @@ function useAccountState() {
     generation.current++;
     activityOffsetRef.current = offset;
     setActivityPageLoading(true);
+    setActivityLoadError(false);
     setActivityOffset(offset);
     setActivities([]);
     setNextActivityOffset(null);
@@ -377,6 +391,8 @@ function useAccountState() {
     activities,
     activityOffset,
     activityPageLoading,
+    activityLoadError,
+    retryActivities: () => { setActivityLoadError(false); if (!activities.length) setActivityPageLoading(true); void refresh(); },
     nextActivityOffset,
     changeActivityPage,
     rooms,

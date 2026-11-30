@@ -55,6 +55,8 @@ jobs:
         run: npx playwright test --config playwright.real-plaza.config.ts -g 'Plaza informa y recupera una interrupción'
       - name: Exercise notification loading and account changes
         run: npx playwright test --config playwright.real-plaza.config.ts -g 'la bandeja distingue carga|un error atrasado no reemplaza|al cambiar de cuenta no se conserva'
+      - name: Exercise meeting list recovery
+        run: npx playwright test --config playwright.real-plaza.config.ts -g 'encuentros permite recuperar una lista|encuentros descarta un fallo anterior'
       - name: Exercise reunion list recovery
         run: npx playwright test --config playwright.real-plaza.config.ts -g 'reencuentros permite reintentar|reencuentros ignora una respuesta antigua|reencuentros no restaura una propuesta'
         env:
