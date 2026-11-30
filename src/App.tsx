@@ -121,6 +121,11 @@ function App() {
   const realNotices = useRealNotices(realPlazaEnabled && account.account?.canParticipate ? account.account.id : null);
   const [noticeTarget, setNoticeTarget] = useState<{ kind: "reply" | "message" | "invitation" | "acceptance"; id: string; serial: number } | null>(null);
   const unread = realPlazaEnabled ? realNotices.unread : notices.unread;
+  const noticeLabel = realPlazaEnabled && account.account?.canParticipate && realNotices.error
+    ? realNotices.loaded ? "avisos sin actualizar" : "avisos no disponibles"
+    : realPlazaEnabled && account.account?.canParticipate && !realNotices.loaded
+    ? "cargando avisos"
+    : unread === 0 ? "sin avisos sin leer" : unread === 1 ? "1 aviso sin leer" : `${unread} avisos sin leer`;
   useEffect(() => {
     void prepareServiceWorker().catch(() => {});
     const location = new URL(window.location.href);
@@ -641,7 +646,7 @@ function App() {
                   : "Entrar"
                 : "Acceso"}
             </button>
-            <button className="icon-button notice-trigger" aria-label={`Notificaciones, ${unread === 0 ? "sin avisos sin leer" : unread === 1 ? "1 aviso sin leer" : `${unread} avisos sin leer`}`} onClick={() => setNoticesOpen(true)}>
+            <button className="icon-button notice-trigger" aria-label={`Notificaciones, ${noticeLabel}`} onClick={() => setNoticesOpen(true)}>
               <Bell size={21} aria-hidden="true" />{unread > 0 && <span className="notice-badge" aria-hidden="true">{unread}</span>}
             </button>
             <button

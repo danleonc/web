@@ -972,6 +972,71 @@ test("una cancelación muestra el motivo a la persona con reserva", async ({ bro
   } finally { await mod.close(); await user.close(); }
 });
 
+test('la bandeja distingue carga, error y recuperación de avisos', async ({browser},info) => {
+ const person=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
+ let release!:()=>void; const pending=new Promise<void>(resolve=>{release=resolve;});
+ try {
+  await register(person,`notice_load_${info.project.name}`);
+  const page=await person.newPage();if(info.project.name==='mobile') await page.setViewportSize({width:320,height:720});let calls=0;
+  await page.route('**/api/plaza/notifications',async route=>{calls++;if(calls===1){await pending;await route.fulfill({status:503,json:{error:'temporary'}});}else await route.continue();});
+  await page.goto('/#plaza');await page.getByRole('button',{name:/Notificaciones,/}).click();
+  const dialog=page.getByRole('dialog',{name:'Notificaciones'});
+  await expect(dialog.getByText('Cargando notificaciones…')).toBeVisible();
+  await expect(page.locator('button[aria-label="Notificaciones, cargando avisos"]')).toBeAttached();
+  await expect(dialog.getByText('Aún no tienes avisos.')).toHaveCount(0);
+  release();await expect(dialog.getByRole('alert')).toContainText('No pudimos actualizar las notificaciones.');
+  await expect(page.locator('button[aria-label="Notificaciones, avisos no disponibles"]')).toBeAttached();
+  await expect(dialog.getByText('Aún no tienes avisos.')).toHaveCount(0);
+  expect((await new AxeBuilder({page}).include('.notice-center').withTags(['wcag2a','wcag2aa']).analyze()).violations).toEqual([]);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath('avisos-error.png'),fullPage:true});
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await expect(dialog.getByText('Aún no tienes avisos.')).toBeVisible();await expect(dialog.getByRole('alert')).toHaveCount(0);
+ } finally {release();await person.close();}
+});
+
+test('al cambiar de cuenta no se conserva el error anterior de avisos', async ({browser},info) => {
+ const a=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
+ const b=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
+ let release!:()=>void;const pending=new Promise<void>(resolve=>{release=resolve;});
+ try {
+  const nameA=`notice_switch_a_${info.project.name}`,nameB=`notice_switch_b_${info.project.name}`;
+  await register(a,nameA);await register(b,nameB);
+  const page=await a.newPage();let calls=0;
+  await page.route('**/api/plaza/notifications',async route=>{calls++;if(calls===1) await route.fulfill({status:503,json:{error:'temporary'}});else {await pending;await route.continue();}});
+  await page.goto('/#shared');await page.getByRole('button',{name:/Notificaciones,/}).click();
+  await expect(page.getByRole('dialog',{name:'Notificaciones'}).getByRole('alert')).toContainText('No pudimos actualizar');
+  await page.getByRole('button',{name:'Cerrar ventana',exact:true}).click();
+  await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();
+  await page.getByLabel('Usuario',{exact:true}).fill(nameB);
+  await page.getByLabel('Contraseña',{exact:true}).fill('Una contraseña larga de prueba 123');
+  await page.getByRole('button',{name:'Entrar a mi cuenta',exact:true}).click();
+  await expect.poll(()=>calls).toBeGreaterThan(1);
+  await page.getByRole('button',{name:/Notificaciones,/}).click();
+  const dialog=page.getByRole('dialog',{name:'Notificaciones'});
+  await expect(dialog.getByText('Cargando notificaciones…')).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  release();await expect(dialog.getByText('Aún no tienes avisos.')).toBeVisible();
+ } finally {release();await a.close();await b.close();}
+});
+
+test('un error atrasado no reemplaza avisos recuperados', async ({browser},info) => {
+ const person=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
+ let release!:()=>void; const pending=new Promise<void>(resolve=>{release=resolve;});
+ try {
+  await register(person,`notice_race_${info.project.name}`);
+  const page=await person.newPage();let calls=0;
+  await page.route('**/api/plaza/notifications',async route=>{calls++;if(calls===1){await pending;await route.fulfill({status:503,json:{error:'temporary'}});}else await route.continue();});
+  await page.goto('/#plaza');await expect.poll(()=>calls).toBe(1);
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(()=>calls).toBeGreaterThan(1);
+  await page.getByRole('button',{name:/Notificaciones,/}).click();
+  const dialog=page.getByRole('dialog',{name:'Notificaciones'});await expect(dialog.getByText('Aún no tienes avisos.')).toBeVisible();
+  const response=page.waitForResponse(r=>r.url().endsWith('/api/plaza/notifications')&&r.status()===503);release();await response;
+  await page.waitForTimeout(150);await expect(dialog.getByRole('alert')).toHaveCount(0);
+ } finally {release();await person.close();}
+});
+
 test("la campana abre solicitudes y aceptaciones de conexión", async ({browser},info) => {
  const a=await browser.newContext({baseURL:"http://127.0.0.1:4190",...info.project.use});
  const b=await browser.newContext({baseURL:"http://127.0.0.1:4190",...info.project.use});
