@@ -972,6 +972,51 @@ test("una cancelación muestra el motivo a la persona con reserva", async ({ bro
   } finally { await mod.close(); await user.close(); }
 });
 
+test('reencuentros permite reintentar una carga fallida sin mostrar una bandeja vacía falsa', async ({browser},info) => {
+ const person=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
+ try {
+  await register(person,`reunion_retry_${info.project.name}`);
+  const page=await person.newPage();if(info.project.name==='mobile') await page.setViewportSize({width:320,height:720});
+  await page.route('**/api/group-reunions',route=>route.fulfill({status:503,json:{error:'temporary'}}),{times:1});
+  await page.goto('/#discover');const section=page.getByRole('region',{name:'Reencuentros grupales'});
+  await expect(section.getByRole('alert')).toContainText('No pudimos cargar las propuestas');
+  await expect(section.getByText('Aún no tienes propuestas.')).toHaveCount(0);
+  expect((await new AxeBuilder({page}).include('[aria-label="Reencuentros grupales"]').withTags(['wcag2a','wcag2aa']).analyze()).violations).toEqual([]);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath('reencuentros-error.png'),fullPage:true});
+  await section.getByRole('button',{name:'Reintentar'}).focus();await page.keyboard.press('Enter');
+  await expect(section.getByText('Aún no tienes propuestas.')).toBeVisible();await expect(section.getByRole('alert')).toHaveCount(0);
+ } finally {await person.close();}
+});
+
+test('reencuentros ignora una respuesta antigua después de recuperar la lista', async ({browser},info) => {
+ const person=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
+ let release!:()=>void;const pending=new Promise<void>(resolve=>{release=resolve;});
+ try {
+  await register(person,`reunion_race_${info.project.name}`);const page=await person.newPage();let calls=0;
+  await page.route('**/api/group-reunions',async route=>{calls++;if(calls===1){await pending;await route.fulfill({status:503,json:{error:'temporary'}});}else await route.continue();});
+  await page.goto('/#discover');await expect.poll(()=>calls).toBe(1);
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  const section=page.getByRole('region',{name:'Reencuentros grupales'});await expect(section.getByText('Aún no tienes propuestas.')).toBeVisible();
+  const response=page.waitForResponse(r=>r.url().endsWith('/api/group-reunions')&&r.status()===503);release();await response;
+  await page.waitForTimeout(150);await expect(section.getByRole('alert')).toHaveCount(0);
+ } finally {release();await person.close();}
+});
+
+test('reencuentros no restaura una propuesta desde una respuesta antigua', async ({browser},info) => {
+ const person=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
+ let release!:()=>void;const pending=new Promise<void>(resolve=>{release=resolve;});
+ try {
+  await register(person,`reunion_old_${info.project.name}`);const page=await person.newPage();let calls=0;
+  await page.route('**/api/group-reunions',async route=>{calls++;if(calls===1){await pending;await route.fulfill({status:200,headers:{'X-Test-Stale':'yes'},json:{reunions:[{id:'old',organizer:'other',startsAt:Date.now()+3600000,status:'pending',members:[],responses:{}}]}});}else await route.continue();});
+  await page.goto('/#discover');await expect.poll(()=>calls).toBe(1);
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  const section=page.getByRole('region',{name:'Reencuentros grupales'});await expect(section.getByText('Aún no tienes propuestas.')).toBeVisible();
+  const response=page.waitForResponse(r=>r.url().endsWith('/api/group-reunions')&&r.headers()['x-test-stale']==='yes');release();await response;
+  await page.waitForTimeout(150);await expect(section.getByRole('heading',{name:'Propuesta de reencuentro'})).toHaveCount(0);
+ } finally {release();await person.close();}
+});
+
 test('la bandeja distingue carga, error y recuperación de avisos', async ({browser},info) => {
  const person=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
  let release!:()=>void; const pending=new Promise<void>(resolve=>{release=resolve;});
