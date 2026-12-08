@@ -973,6 +973,8 @@ function App() {
                 active={false}
                 compact={!realPlazaEnabled}
                 hideOfferings={realPlazaEnabled}
+                onProfile={realPlazaEnabled ? () => { setAccessOpen(false); prepareProfile(page); } : undefined}
+                onConnections={realPlazaEnabled ? () => { setAccessOpen(false); navigate("connections"); } : undefined}
                 onLogout={() => {}}
               />
               {account.account?.canParticipate && (

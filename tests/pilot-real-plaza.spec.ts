@@ -796,8 +796,38 @@ test('al terminar un encuentro se puede solicitar una conexión', async ({browse
   const image=await sharp({create:{width:40,height:40,channels:3,background:'#285d4c'}}).png().toBuffer();
   for(const person of people.slice(0,2)) expect((await person.request.post('/api/account/profile/photo',{headers:{...headers,'Content-Type':'image/png','X-Photo-Declaration':'yes'},data:image})).status()).toBe(201);
   const pages=await Promise.all(people.map(c=>c.newPage()));
+  for (const page of pages) page.setDefaultTimeout(7000);
+  const openHistory = async (page: Page) => {
+   await page.getByRole('button',{name:'Mi cuenta',exact:true}).click();
+   const account = page.getByRole('dialog',{name:'Tu cuenta en Nexafia'});
+   await account.getByText('Historial de mis salas',{exact:true}).click();
+   await account.getByText('Seguir conversando con participantes',{exact:true}).click();
+  };
   await writeFile(clockFile,String(Date.now()));
-  for(const page of pages){await page.goto('/#discover');const card=page.getByRole('article').filter({hasText:'Ideas tan locas que podrían funcionar'}).last();await card.getByRole('button',{name:'Reservar encuentro'}).click();if(page===pages[0]){const control=card.getByLabel(/Recordatorio de/);await expect(control).toHaveValue('0');await control.selectOption('60');await expect(control).toHaveValue('60');await page.reload();await expect(control).toHaveValue('60');await control.selectOption('0');await expect(control).toHaveValue('0');}await card.getByRole('button',{name:'Entrar al encuentro'}).click();await page.getByLabel(/Entiendo que esta prueba comparte/).check();await page.getByRole('button',{name:'Conectar con esta sala'}).click();await expect(page.getByText('Conectado al servidor',{exact:true})).toBeVisible();}
+  for (const page of pages) {
+   await page.goto('/#discover');
+   const offering = page.getByRole('article').filter({hasText:'Ideas tan locas que podrían funcionar'}).last();
+   await offering.getByRole('button',{name:'Reservar encuentro'}).click();
+   await expect(offering.getByText('Reserva confirmada')).toBeVisible();
+   await page.getByRole('button',{name:'Ver mi agenda',exact:true}).click();
+   await expect(page).toHaveURL(/#agenda$/);
+   const reservation = page.getByRole('article').filter({hasText:'Ideas tan locas que podrían funcionar'});
+   await expect(reservation.getByText('Reserva confirmada')).toBeVisible();
+   if (page===pages[0]) {
+    const control = reservation.getByLabel(/Recordatorio de/);
+    await expect(control).toHaveValue('0');
+    await control.selectOption('60');
+    await expect(control).toHaveValue('60');
+    await page.reload();
+    await expect(control).toHaveValue('60');
+    await control.selectOption('0');
+    await expect(control).toHaveValue('0');
+   }
+   await reservation.getByRole('button',{name:'Entrar al encuentro'}).click();
+   await page.getByLabel(/Entiendo que esta prueba comparte/).check();
+   await page.getByRole('button',{name:'Conectar con esta sala'}).click();
+   await expect(page.getByText('Conectado al servidor',{exact:true})).toBeVisible();
+  }
   await pages[0].getByRole('button',{name:'Iniciar encuentro compartido'}).click();
   await writeFile(clockFile,'run');
   await expect(pages[0].getByRole('heading',{name:'¿Seguimos conversando?'})).toBeVisible({timeout:30000});
@@ -808,8 +838,8 @@ test('al terminar un encuentro se puede solicitar una conexión', async ({browse
   await pages[1].goto('/#connections');await pages[1].getByLabel(/Acepto que nuestras fotos/).check();await pages[1].getByRole('button',{name:'Aceptar solicitud'}).click();
   await pages[1].getByRole('button',{name:'Abrir conversación'}).click();await pages[1].getByLabel('Mensaje privado').fill('Sigamos conversando');await pages[1].getByRole('button',{name:'Enviar mensaje'}).click();
   await pages[0].goto('/#connections');await pages[0].getByRole('button',{name:'Abrir conversación'}).click();await expect(pages[0].getByText('Sigamos conversando',{exact:true})).toBeVisible();
-  await pages[2].goto('/#shared');await pages[2].reload();await pages[2].getByText('Historial de mis salas',{exact:true}).click();
-  await pages[2].getByText('Seguir conversando con participantes',{exact:true}).click();
+  await pages[2].goto('/#agenda');
+  await openHistory(pages[2]);
   await expect(pages[2].getByRole('region',{name:'Cuenta y reservas'}).getByRole('button',{name:`Conectar con continuidad_${info.project.name}_0`})).toBeVisible();
   await pages[2].getByRole('button',{name:`Conectar con continuidad_${info.project.name}_0`}).click();
   await pages[2].getByLabel(/Acepto que nuestras fotos/).check();
@@ -820,16 +850,14 @@ test('al terminar un encuentro se puede solicitar una conexión', async ({browse
   await pages[2].getByLabel('Declaro que aparezco en esta foto.').check();
   await pages[2].getByRole('button',{name:'Guardar mi foto'}).click();
   await expect(pages[2].getByText('Tu foto quedó guardada de forma privada.')).toBeVisible();
-  await pages[2].goto('/#shared');
-  await pages[2].getByText('Historial de mis salas',{exact:true}).click();
-  await pages[2].getByText('Seguir conversando con participantes',{exact:true}).click();
+  await pages[2].goto('/#agenda');
+  await openHistory(pages[2]);
   await pages[2].getByRole('button',{name:`Conectar con continuidad_${info.project.name}_0`}).click();
   await pages[2].getByLabel(/Acepto que nuestras fotos/).check();
   await pages[2].getByRole('button',{name:'Enviar solicitud'}).click();
   await expect(pages[2].getByText(/Solicitud enviada a/)).toBeVisible();
-  await pages[0].goto('/#shared');
-  await pages[0].getByText('Historial de mis salas',{exact:true}).click();
-  await pages[0].getByText('Seguir conversando con participantes',{exact:true}).click();
+  await pages[0].goto('/#agenda');
+  await openHistory(pages[0]);
   await pages[0].getByRole('button',{name:`Conectar con continuidad_${info.project.name}_2`}).click();
   await pages[0].getByLabel(/Acepto que nuestras fotos/).check();
   await pages[0].getByRole('button',{name:'Enviar solicitud'}).click();
@@ -840,9 +868,8 @@ test('al terminar un encuentro se puede solicitar una conexión', async ({browse
   await incoming.getByLabel(/Acepto que nuestras fotos/).check();
   await incoming.getByRole('button',{name:'Aceptar solicitud'}).click();
   await expect(incoming.getByText('Conexión aceptada')).toBeVisible();
-  await pages[0].goto('/#shared');
-  await pages[0].getByText('Historial de mis salas',{exact:true}).click();
-  await pages[0].getByText('Seguir conversando con participantes',{exact:true}).click();
+  await pages[0].goto('/#agenda');
+  await openHistory(pages[0]);
   if(info.project.name==='mobile') await pages[0].setViewportSize({width:320,height:800});
   const propose=pages[0].getByText('Proponer un reencuentro grupal',{exact:true});
   await propose.focus();await pages[0].keyboard.press('Enter');
@@ -858,8 +885,7 @@ test('al terminar un encuentro se puede solicitar una conexión', async ({browse
   await pages[0].getByRole('button',{name:'Enviar propuesta'}).click();
   await expect(pages[0].getByRole('alert')).toContainText('No pudimos conectar');
   await pages[0].reload();
-  await pages[0].getByText('Historial de mis salas',{exact:true}).click();
-  await pages[0].getByText('Seguir conversando con participantes',{exact:true}).click();
+  await openHistory(pages[0]);
   await pages[0].getByText('Proponer un reencuentro grupal',{exact:true}).click();
   await pages[0].getByLabel(`continuidad_${info.project.name}_1`,{exact:true}).check();
   await pages[0].getByLabel(`continuidad_${info.project.name}_2`,{exact:true}).check();
@@ -869,6 +895,7 @@ test('al terminar un encuentro se puede solicitar una conexión', async ({browse
   expect((await (await people[0].request.get('/api/group-reunions')).json()).reunions).toHaveLength(1);
   await pages[1].goto('/#plaza');
   await expect.poll(async()=>{const r=await people[1].request.get('/api/plaza/notifications');return (await r.json()).items.some((n:{kind:string})=>n.kind==='group_invitation');}).toBe(true);
+  await pages[1].reload();
   await pages[1].getByRole('button',{name:/Notificaciones,/}).click();
   await pages[1].getByRole('button',{name:/Propuesta grupal/}).click();
   const pendingCard=pages[1].getByRole('region',{name:'Reencuentros grupales'}).getByRole('article').first();
@@ -876,11 +903,14 @@ test('al terminar un encuentro se puede solicitar una conexión', async ({browse
   await expect(pendingCard.getByRole('status')).toBeFocused();
   await expect(pendingCard.getByRole('status')).toContainText('Ya aceptaste. Esperando la respuesta');
   await expect(pendingCard.getByRole('status')).toHaveCSS('outline-color','rgb(164, 103, 67)');
+  await pages[2].getByRole('button',{name:'Continuar en Nexafia',exact:true}).click();
   await pages[2].goto('/#discover');const lastCard=pages[2].getByRole('region',{name:'Reencuentros grupales'}).getByRole('article').first();
-  await lastCard.getByRole('button',{name:'Aceptar reencuentro'}).focus();await pages[2].keyboard.press('Enter');
+  const finalAccept = lastCard.getByRole('button',{name:'Aceptar reencuentro'});
+  await finalAccept.press('Enter');
   await expect(lastCard.getByRole('status')).toBeFocused();
   await expect(pages[2].getByText('Reencuentro confirmado. Puedes entrar desde Próximos encuentros.')).toBeVisible();
   expect((await new AxeBuilder({page:pages[2]}).include('[aria-label="Reencuentros grupales"]').withTags(['wcag2a','wcag2aa']).analyze()).violations).toEqual([]);
+  await pages[0].getByRole('button',{name:'Continuar en Nexafia',exact:true}).click();
   await pages[0].goto('/#discover');await expect(pages[0].getByText('Reencuentro confirmado. Puedes entrar desde Próximos encuentros.')).toBeVisible();
   const groupData=await (await people[0].request.get('/api/group-reunions')).json();
   const dateText=new Intl.DateTimeFormat('es-CL',{dateStyle:'full',timeStyle:'short',timeZone:'America/Santiago'}).format(new Date(groupData.reunions[0].startsAt));
@@ -912,7 +942,7 @@ test('al terminar un encuentro se puede solicitar una conexión', async ({browse
   await expect(pages[0].getByText('Conectado al servidor',{exact:true})).toBeVisible();
   await pages[2].screenshot({path:info.outputPath('reencuentro-confirmado.png'),fullPage:true});
   pages[2].once('dialog',dialog=>void dialog.accept());
-  await lastCard.getByRole('button',{name:'Retirar mi participación'}).focus();await pages[2].keyboard.press('Enter');
+  await lastCard.getByRole('button',{name:'Retirar mi participación'}).press('Enter');
   await expect(lastCard.getByRole('status')).toBeFocused();
   await expect(pages[2].getByText('Propuesta cancelada.')).toBeVisible();
   await expect(pages[0].getByText('Conectado al servidor',{exact:true})).not.toBeVisible();
