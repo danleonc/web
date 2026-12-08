@@ -8,7 +8,9 @@
 .real-plaza-form input, .real-plaza-form textarea, .real-plaza-form select { width: 100%; min-height: 44px; border: 1px solid #a9b6ae; border-radius: .6rem; padding: .7rem; background: #fff; color: var(--ink); font: inherit; }
 .real-plaza-form textarea { min-height: 110px; resize: vertical; }
 .real-plaza-post, .real-plaza-reply { padding: 1rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.real-plaza-post h3 { margin: .4rem 0; }
+.real-plaza-post h2 { margin: .25rem 0; font-size: clamp(1.06rem, 2vw, 1.25rem); }
+.real-plaza-post > p:first-child { margin: 0; color: #50685a; font-size: .86rem; }
+.real-plaza-post .real-plaza-excerpt { margin: .35rem 0 .55rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .real-plaza-post p, .real-plaza-reply p { white-space: pre-wrap; }
 .real-plaza button { min-height: 44px; }
 
@@ -44,8 +46,20 @@
 .real-plaza-form label.checkbox-row { display: flex; align-items: flex-start; font-weight: 400; }
 .real-plaza-form .checkbox-row input[type="checkbox"] { width: 17px; min-height: 17px; flex: none; }
 
-.real-plaza-search { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; margin: 1.1rem 0 1.4rem; }
+
+.real-plaza-feed-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.real-plaza-feed-head h1 { margin: 0; font-size: clamp(1.55rem, 3vw, 2.3rem); line-height: 1.15; }
+.real-plaza-feed-head .button { padding-inline: .9rem; }
+.real-plaza-filters { display: grid; gap: .35rem; margin: .8rem 0 1rem; }
+.real-plaza-filters > label { margin: 0; }
+.real-plaza-search { display: flex; flex-wrap: wrap; gap: .35rem .55rem; align-items: center; margin: 0; }
 .real-plaza-search label { flex-basis: 100%; margin: 0; }
-.real-plaza-search .text-input { flex: 1 1 16rem; width: auto; min-width: 0; }
-.real-plaza-panel > label[for="real-plaza-topic-filter"] { display: block; margin: .3rem 0 .55rem; }
-@media (max-width: 520px) { .real-plaza-search .text-input { flex-basis: 100%; } }
+.real-plaza-search .text-input { flex: 1 1 12rem; width: auto; min-width: 0; }
+.real-plaza-search .button { padding-inline: .75rem; }
+.real-plaza-search .text-input, .real-plaza-filters > select { min-height: 44px; }
+.real-plaza-composer { margin-bottom: 1rem; border: 1px solid var(--line); border-radius: .9rem; padding: clamp(.75rem, 2vw, 1.25rem); background: #f5f7f1; }
+.real-plaza-composer[hidden] { display: none; }
+@media (max-width: 520px) {
+  .real-plaza-feed { padding: .8rem; }
+  .real-plaza-search .text-input { flex-basis: 8rem; }
+}

@@ -8,6 +8,50 @@ import AxeBuilder from "@axe-core/playwright";
 import sharp from 'sharp';
 import { confirmTestEmail } from './pilot-email';
 
+
+test('Plaza prioriza conversaciones y conserva el borrador al cerrar el formulario', async ({browser},info) => {
+ const context=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
+ try {
+  await register(context,'jerarquia_'+info.project.name);
+  const title='Una pregunta para la Plaza '+info.project.name;
+  const headers={Origin:'http://127.0.0.1:4190'};
+  expect((await context.request.post('/api/plaza/posts',{headers,data:{topic:'cultura',title,body:'¿Qué descubriste esta semana?'}})).status()).toBe(201);
+  const page=await context.newPage();
+  await page.goto('/#plaza');
+  const search=page.getByRole('searchbox',{name:'Buscar conversaciones'});
+  const publish=page.getByRole('button',{name:'Publicar',exact:true});
+  const app=page.getByRole('region',{name:'Conversaciones',exact:true});
+  const post=app.getByRole('article').filter({hasText:title});
+  const action=post.getByRole('button',{name:'Leer y responder'});
+  await expect(search).toBeInViewport({ratio:1});
+  await expect(publish).toBeInViewport({ratio:1});
+  await expect(action).toBeInViewport({ratio:1});
+  const initialPosition=await action.boundingBox();
+  console.info(info.project.name+' initial response action y='+initialPosition?.y+' height='+initialPosition?.height);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const beforeControls=await app.evaluate(feed=>!!(feed.compareDocumentPosition(document.querySelector('.real-plaza-list details')!) & Node.DOCUMENT_POSITION_FOLLOWING));
+  expect(beforeControls).toBe(true);
+  await expect(page.getByLabel('Título de la conversación')).not.toBeVisible();
+  await page.screenshot({path:info.outputPath('plaza-conversaciones.png')});
+  await publish.focus(); await page.keyboard.press('Enter');
+  const draft=page.getByLabel('Título de la conversación');
+  await expect(draft).toBeFocused();
+  await draft.fill('Borrador para más tarde');
+  await page.getByRole('button',{name:'Cerrar formulario'}).click();
+  await expect(publish).toBeFocused();
+  await expect(draft).not.toBeVisible();
+  await publish.click();
+  await expect(draft).toHaveValue('Borrador para más tarde');
+  await page.getByRole('button',{name:'Cerrar formulario'}).click();
+  await action.click();
+  await expect(page.getByRole('heading',{name:title})).toBeFocused();
+  await expect(page.getByLabel('Tu respuesta')).toBeVisible();
+  await page.goBack();
+  await expect(search).toBeVisible();
+  await expect(draft).not.toBeVisible();
+ } finally {await context.close();}
+});
+
 test('filtro de Plaza encuentra conversaciones antiguas y permite cargar más', async ({browser},info) => {
  const context=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
  try {
@@ -41,6 +85,7 @@ test('Plaza actualiza publicaciones nuevas y conserva el borrador', async ({brow
  try {
   await register(a,`live_list_a_${info.project.name}`);await register(b,`live_list_b_${info.project.name}`);
   const page=await a.newPage();await page.goto('/#plaza');await page.getByLabel('Filtrar conversaciones por tema').selectOption('anime');
+  await page.getByRole('button', {name:'Publicar', exact:true}).click();
   await page.getByLabel('Título de la conversación').fill('Un borrador que quiero conservar');
   const headers={Origin:'http://127.0.0.1:4190'};
   expect((await b.request.post('/api/plaza/posts',{headers,data:{topic:'anime',title:`Publicación nueva ${info.project.name}`,body:'Hola'}})).status()).toBe(201);
@@ -58,6 +103,7 @@ test('Plaza se recupera de un fallo inicial sin perder el borrador', async ({bro
   const page=await a.newPage();await page.route('**/api/plaza/posts?*',route=>route.fulfill({status:503,json:{error:'temporary'}}),{times:1});
   await page.goto('/#plaza');
   await expect(page.getByRole('alert')).toContainText('No pudimos cargar las conversaciones');
+  await page.getByRole('button', {name:'Publicar', exact:true}).click();
   await page.getByLabel('Título de la conversación').fill('Borrador durante la falla');
   await expect(page.getByRole('article').filter({hasText:`Vuelve la lista ${info.project.name}`})).toBeVisible({timeout:12000});
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -72,6 +118,7 @@ test('Plaza informa y recupera una interrupción al actualizar', async ({browser
   const headers={Origin:'http://127.0.0.1:4190'},page=await a.newPage();
   expect((await b.request.post('/api/plaza/posts',{headers,data:{topic:'cultura',title:`Antes del corte ${info.project.name}`,body:'Hola'}})).status()).toBe(201);
   await page.goto('/#plaza');await expect(page.getByRole('article').filter({hasText:`Antes del corte ${info.project.name}`})).toBeVisible();
+  await page.getByRole('button', {name:'Publicar', exact:true}).click();
   await page.getByLabel('Título de la conversación').fill('Borrador durante la interrupción');
   await page.route('**/api/plaza/posts?*',route=>route.fulfill({status:503,json:{error:'temporary'}}),{times:1});
   expect((await b.request.post('/api/plaza/posts',{headers,data:{topic:'cultura',title:`Después del corte ${info.project.name}`,body:'Hola'}})).status()).toBe(201);
@@ -115,6 +162,7 @@ test('Plaza avisa sin borrar las páginas antiguas que se están leyendo', async
   const page=await a.newPage();await page.goto('/#plaza');await page.getByLabel('Filtrar conversaciones por tema').selectOption('anime');
   await page.getByRole('button',{name:'Cargar más conversaciones'}).click();
   await expect(page.getByRole('article').filter({hasText:`Lista antigua ${info.project.name}`})).toHaveCount(55);
+  await page.getByRole('button', {name:'Publicar', exact:true}).click();
   await page.getByLabel('Título de la conversación').fill('Borrador conservado');
   expect((await b.request.post('/api/plaza/posts',{headers,data:{topic:'anime',title:`Llegó otra ${info.project.name}`,body:'Hola'}})).status()).toBe(201);
   const update=page.getByRole('button',{name:'Actualizar conversaciones'});await expect(update).toBeVisible({timeout:12000});
@@ -132,8 +180,9 @@ test('los nuevos temas se pueden publicar y reconocen entre cuentas', async ({br
  try {
   await register(a,`temas_a_${info.project.name}`); await register(b,`temas_b_${info.project.name}`);
   const page=await a.newPage(); await page.goto('/#plaza');
-  for (const text of ['Cocina y sabores','Música y conciertos','Anime, manga y cómics','Deporte y movimiento']) await expect(page.getByRole('region',{name:'Comparte una conversación'}).locator('select').getByRole('option',{name:text})).toHaveCount(1);
-  await page.getByRole('region',{name:'Comparte una conversación'}).locator('select').selectOption('anime'); await page.getByLabel('Título de la conversación').fill(`Anime ${info.project.name}`); await page.getByLabel('Tu publicación').fill('¿Qué serie recomendarías?'); await page.getByRole('button',{name:'Publicar',exact:true}).click();
+   await page.getByRole('button', {name:'Publicar', exact:true}).click();
+ for (const text of ['Cocina y sabores','Música y conciertos','Anime, manga y cómics','Deporte y movimiento']) await expect(page.getByRole('region',{name:'Comparte una conversación'}).locator('select').getByRole('option',{name:text})).toHaveCount(1);
+ await page.getByRole('region',{name:'Comparte una conversación'}).locator('select').selectOption('anime'); await page.getByLabel('Título de la conversación').fill(`Anime ${info.project.name}`); await page.getByLabel('Tu publicación').fill('¿Qué serie recomendarías?'); await page.getByRole('button',{name:'Publicar',exact:true}).click();
   const other=await b.newPage(); await other.goto('/#plaza'); const post=other.getByRole('article').filter({hasText:`Anime ${info.project.name}`}); await expect(post).toContainText('Anime y cómics');
   await other.getByLabel('Filtrar conversaciones por tema').selectOption('cocina'); await expect(post).toHaveCount(0);
   await other.getByLabel('Filtrar conversaciones por tema').selectOption('anime'); await expect(post).toBeVisible();
@@ -146,6 +195,7 @@ test('crear publicación permite preparar imagen y reintentar su subida sin dupl
  try {
   await register(a,`draft_a_${info.project.name}`); await register(b,`draft_b_${info.project.name}`);
   const page=await a.newPage(); await page.goto('/#plaza');
+  await page.getByRole('button', {name:'Publicar', exact:true}).click();
   await page.getByLabel('Título de la conversación').fill(`Imagen inicial ${info.project.name}`);
   await page.getByLabel('Tu publicación').fill('Una imagen con mi publicación');
   const compose=page.getByRole('region',{name:'Comparte una conversación'});
@@ -204,7 +254,7 @@ test('La Plaza actualiza respuestas mientras conserva el borrador', async ({ bro
     const headers = { Origin: 'http://127.0.0.1:4190' };
     const { post } = await (await a.request.post('/api/plaza/posts', { headers, data: { topic: 'cultura', title: `Charla activa ${info.project.name}`, body: 'Hablemos' } })).json();
     const page = await a.newPage(); await page.goto('/#plaza');
-    await page.getByRole('article').filter({ hasText: `Charla activa ${info.project.name}` }).getByRole('button', { name: 'Ver conversación' }).click();
+    await page.getByRole('article').filter({ hasText: `Charla activa ${info.project.name}` }).getByRole('button', { name: 'Leer y responder' }).click();
     await page.getByLabel('Tu respuesta').fill('Estoy escribiendo una respuesta');
     expect((await b.request.post(`/api/plaza/posts/${post.id}/replies`, { headers, data: { body: 'Una respuesta nueva' } })).status()).toBe(201);
     await expect(page.getByText('Una respuesta nueva', { exact: true })).toBeVisible({ timeout: 12000 });
@@ -221,7 +271,7 @@ test('una conversación extensa permite ver respuestas anteriores y volver a las
       await route.fulfill({ json: { replies: [{ id: old ? 'old' : 'new', postId: post.id, authorId: 'other', author: 'Alguien', body: old ? 'Una respuesta anterior' : 'La respuesta reciente', ...(!old ? {replyTo:'old',quote:{id:'old',name:'Alguien',summary:'Una respuesta anterior'}} : {}) }], nextCursor: old ? null : 'cursor-anterior' } });
     });
     const page = await context.newPage(); await page.goto('/#plaza');
-    await page.getByRole('article').filter({ hasText: `Historial largo ${info.project.name}` }).getByRole('button', { name: 'Ver conversación' }).click();
+    await page.getByRole('article').filter({ hasText: `Historial largo ${info.project.name}` }).getByRole('button', { name: 'Leer y responder' }).click();
     await expect(page.getByText('La respuesta reciente')).toBeVisible();
     await expect(page.locator('.reply-quote').getByText('Una respuesta anterior')).toBeVisible();
     await expect(page.getByRole('button',{name:'Ver mensaje original de Alguien'})).toHaveCount(0);
@@ -377,22 +427,24 @@ test("dos cuentas comparten publicaciones y respuestas tras recargar", async ({ 
     const title = `Una idea para compartir ${info.project.name}`;
     await ana.goto("/#plaza");
     await expect(ana.getByText(/Lo que compartes se guarda solo en este navegador/)).toHaveCount(0);
+    await ana.getByRole('button', {name:'Publicar', exact:true}).click();
     await ana.getByLabel("Título de la conversación").fill(title);
     await ana.getByLabel("Tu publicación").fill("¿Qué actividad les gustaría explorar?");
     await ana.getByRole("button", { name: "Publicar", exact: true }).click();
     await expect(ana.getByText(title, { exact: true })).toBeVisible();
     await bea.goto("/#plaza");
     await expect(bea.getByText(title, { exact: true })).toBeVisible();
-    await bea.getByRole("article").filter({ hasText: title }).getByRole("button", { name: "Ver conversación", exact: true }).click();
+    await bea.getByRole("article").filter({ hasText: title }).getByRole("button", { name: "Leer y responder", exact: true }).click();
     await expect(bea.getByLabel("Título de la conversación")).not.toBeVisible();
     await expect(bea.getByRole("button", { name: "Volver a La Plaza" })).toBeVisible();
     await bea.goBack();
-    await expect(bea.getByLabel("Título de la conversación")).toBeVisible();
-    await bea.getByRole("article").filter({ hasText: title }).getByRole("button", { name: "Ver conversación", exact: true }).click();
+    await expect(bea.getByRole("button",{name:"Publicar",exact:true})).toBeVisible();
+ await expect(bea.getByLabel("Título de la conversación")).not.toBeVisible();
+    await bea.getByRole("article").filter({ hasText: title }).getByRole("button", { name: "Leer y responder", exact: true }).click();
     await bea.getByLabel("Tu respuesta").fill("Una caminata tranquila");
     await bea.getByRole("button", { name: "Responder", exact: true }).click();
     await ana.reload();
-    await ana.getByRole("article").filter({ hasText: title }).getByRole("button", { name: "Ver conversación", exact: true }).click();
+    await ana.getByRole("article").filter({ hasText: title }).getByRole("button", { name: "Leer y responder", exact: true }).click();
     await expect(ana.getByText("Una caminata tranquila", { exact: true })).toBeVisible();
     expect(await ana.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await ana.screenshot({ path: info.outputPath("plaza.png"), fullPage: true });
@@ -423,9 +475,9 @@ test("al cambiar de conversación una respuesta tardía no mezcla los hilos", as
     const delayed = new Promise<void>((resolve) => { release = resolve; });
     await page.route(`**/api/plaza/posts/${first.post.id}/replies?*`, async (route) => { await delayed; await route.continue(); });
     await page.goto("/#plaza");
-    await page.getByRole("article").filter({ hasText: `Primera ${info.project.name}` }).getByRole("button", { name: "Ver conversación" }).click();
+    await page.getByRole("article").filter({ hasText: `Primera ${info.project.name}` }).getByRole("button", { name: "Leer y responder" }).click();
     await page.getByRole("button", { name: "Volver a La Plaza" }).click();
-    await page.getByRole("article").filter({ hasText: `Segunda ${info.project.name}` }).getByRole("button", { name: "Ver conversación" }).click();
+    await page.getByRole("article").filter({ hasText: `Segunda ${info.project.name}` }).getByRole("button", { name: "Leer y responder" }).click();
     await expect(page.getByText("Respuesta de segunda", { exact: true })).toBeVisible();
     const firstResponse = page.waitForResponse((r) => r.url().includes(`/posts/${first.post.id}/replies`));
     release(); await firstResponse; await page.waitForTimeout(250);
@@ -440,6 +492,7 @@ test("si se guarda una publicación pero falla la actualización, no invita a du
     await register(context, `fallo_${info.project.name}`);
     const page = await context.newPage();
     await page.goto("/#plaza");
+    await page.getByRole('button', {name:'Publicar', exact:true}).click();
     await page.getByLabel("Título de la conversación").fill(`Una vez ${info.project.name}`);
     await page.getByLabel("Tu publicación").fill("No quiero duplicar esta publicación");
     await page.route("**/api/plaza/posts{,?*}", async (route) => {
@@ -448,7 +501,9 @@ test("si se guarda una publicación pero falla la actualización, no invita a du
     });
     await page.getByRole("button", { name: "Publicar", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Tu publicación se guardó");
-    await expect(page.getByLabel("Título de la conversación")).toHaveValue("");
+    await expect(page.getByRole("button",{name:"Publicar",exact:true})).toBeFocused();
+ await page.getByRole("button",{name:"Publicar",exact:true}).click();
+ await expect(page.getByLabel("Título de la conversación")).toHaveValue("");
   } finally { await context.close(); }
 });
 
@@ -497,7 +552,7 @@ test("una persona puede reportar una respuesta compartida", async ({ browser }, 
     const post = await (await author.request.post("/api/plaza/posts", { headers, data: { topic: "crear", title, body: "Inicio de la conversación" } })).json();
     await author.request.post(`/api/plaza/posts/${post.post.id}/replies`, { headers, data: { body: "Respuesta para revisión" } });
     const page = await reader.newPage(); await page.goto("/#plaza");
-    await page.getByRole("article").filter({ hasText: title }).getByRole("button", { name: "Ver conversación" }).click();
+    await page.getByRole("article").filter({ hasText: title }).getByRole("button", { name: "Leer y responder" }).click();
     await page.getByRole("article").filter({ hasText: "Respuesta para revisión" }).getByRole("button", { name: "Reportar respuesta" }).click();
     await page.getByRole("button", { name: "Registrar reporte" }).click();
     await expect(page.getByText(/quedó en la cola de revisión/)).toBeVisible();
@@ -895,6 +950,7 @@ test("recorrido integra Plaza, conexión y encuentro entre cuentas", async ({ br
     await expect(access).toHaveCount(0);
     const title = `Intereses compartidos ${info.project.name}`;
     await bea.goto('/#plaza');
+    await bea.getByRole('button', {name:'Publicar', exact:true}).click();
     await bea.getByLabel('Título de la conversación').fill(title);
     await bea.getByLabel('Tu publicación').fill('¿Qué te gusta crear?');
     await bea.getByRole('button', { name: 'Publicar', exact: true }).click();
@@ -903,7 +959,7 @@ test("recorrido integra Plaza, conexión y encuentro entre cuentas", async ({ br
     await expect(post).toBeVisible({timeout:12000});
     expect((await new AxeBuilder({page:ana}).include('.real-plaza').withTags(['wcag2a','wcag2aa']).analyze()).violations).toEqual([]);
     expect(await ana.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    await post.getByRole('button', { name: 'Ver conversación', exact: true }).focus();await ana.keyboard.press('Enter');
+    await post.getByRole('button', { name: 'Leer y responder', exact: true }).focus();await ana.keyboard.press('Enter');
     await ana.getByLabel('Tu respuesta').fill('Me gustan las ideas en grupo');
     await ana.getByRole('button', { name: 'Responder', exact: true }).click();
     await ana.getByRole('button', { name: 'Volver a La Plaza' }).click();
@@ -1177,7 +1233,7 @@ test('silenciar y reactivar desde conversaciones sin aviso previo', async ({brow
  try {
   await register(a,`mute_ui_a_${info.project.name}`); await register(b,`mute_ui_b_${info.project.name}`); const headers={Origin:'http://127.0.0.1:4190'};
   const {post}=await (await a.request.post('/api/plaza/posts',{headers,data:{topic:'cultura',title:`Control avisos ${info.project.name}`,body:'Hola'}})).json();
-  const page=await a.newPage(); await page.goto('/#plaza'); await page.getByRole('article').filter({hasText:`Control avisos ${info.project.name}`}).getByRole('button',{name:'Ver conversación'}).click();
+  const page=await a.newPage(); await page.goto('/#plaza'); await page.getByRole('article').filter({hasText:`Control avisos ${info.project.name}`}).getByRole('button',{name:'Leer y responder'}).click();
   await page.getByRole('button',{name:'Silenciar avisos de esta conversación'}).click();
   expect((await b.request.post(`/api/plaza/posts/${post.id}/replies`,{headers,data:{body:'Respuesta sin aviso'}})).status()).toBe(201);
   expect((await (await a.request.get('/api/plaza/notifications')).json()).items.filter((x:any)=>x.kind==='reply')).toHaveLength(0);
@@ -1227,6 +1283,7 @@ test("La Plaza comparte imágenes y stickers entre cuentas", async ({browser}, i
  try {
   await register(a,`media_a_${info.project.name}`); await register(b,`media_b_${info.project.name}`);
   const pa=await a.newPage(); await pa.goto('/#plaza');
+  await pa.getByRole('button', {name:'Publicar', exact:true}).click();
   await pa.getByLabel('Título de la conversación').fill(`Imágenes ${info.project.name}`);
   await pa.getByLabel('Tu publicación').fill('Una foto para compartir'); await pa.getByRole('button',{name:'Publicar',exact:true}).click();
   const card=pa.getByRole('article').filter({hasText:`Imágenes ${info.project.name}`}); await card.getByRole('button',{name:'Agregar imagen'}).click();
@@ -1236,10 +1293,10 @@ test("La Plaza comparte imágenes y stickers entre cuentas", async ({browser}, i
   await expect(card.getByRole('button',{name:'Ampliar imagen compartida'})).toBeVisible();
   const pb=await b.newPage(); await pb.goto('/#plaza'); const other=pb.getByRole('article').filter({hasText:`Imágenes ${info.project.name}`});
   await expect(other.getByRole('button',{name:'Ampliar imagen compartida'})).toBeVisible();
-  await other.getByRole('button',{name:'Ver conversación'}).click(); await pb.getByRole('button',{name:'Enviar sticker'}).click();
+  await other.getByRole('button',{name:'Leer y responder'}).click(); await pb.getByRole('button',{name:'Enviar sticker'}).click();
   await pb.getByRole('button',{name:'Seleccionar sticker: Moka: Saludando'}).click(); await pb.getByRole('button',{name:'Enviar sticker',exact:true}).last().click();
   await expect(pb.getByAltText('Sticker: Moka: Saludando')).toBeVisible();
-  await pa.reload(); await pa.getByRole('article').filter({hasText:`Imágenes ${info.project.name}`}).getByRole('button',{name:'Ver conversación'}).click();
+  await pa.reload(); await pa.getByRole('article').filter({hasText:`Imágenes ${info.project.name}`}).getByRole('button',{name:'Leer y responder'}).click();
   await expect(pa.getByAltText('Sticker: Moka: Saludando')).toBeVisible();
  } finally {await a.close(); await b.close();}
 });
@@ -1271,7 +1328,7 @@ test('La Plaza responde a un comentario con cita y acciones compactas', async ({
   await register(a,`quote_a_${info.project.name}`); await register(b,`quote_b_${info.project.name}`); const h={Origin:'http://127.0.0.1:4190'};
   const p=await (await a.request.post('/api/plaza/posts',{headers:h,data:{topic:'cultura',title:`Cita ${info.project.name}`,body:'Hola'}})).json();
   await b.request.post(`/api/plaza/posts/${p.post.id}/replies`,{headers:h,data:{body:'Me encanta caminar'}});
-  const page=await a.newPage();await page.goto('/#plaza');await page.getByRole('article').filter({hasText:`Cita ${info.project.name}`}).getByRole('button',{name:'Ver conversación'}).click();
+  const page=await a.newPage();await page.goto('/#plaza');await page.getByRole('article').filter({hasText:`Cita ${info.project.name}`}).getByRole('button',{name:'Leer y responder'}).click();
   await page.getByRole('article').filter({hasText:'Me encanta caminar'}).getByRole('button',{name:'Responder a este comentario'}).click();
   await expect(page.getByRole('group',{name:`Respondiendo a quote_b_${info.project.name}`})).toBeVisible();
   await page.getByLabel('Tu respuesta').fill('Vamos al parque');await page.getByRole('button',{name:'Responder',exact:true}).click();
@@ -1286,7 +1343,7 @@ test('adjuntar imagen desde el compositor crea una respuesta visible',async ({br
  const a=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});const b=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
  try {await register(a,`compose_a_${info.project.name}`);await register(b,`compose_b_${info.project.name}`);const h={Origin:'http://127.0.0.1:4190'};
  const p=await (await a.request.post('/api/plaza/posts',{headers:h,data:{topic:'cultura',title:`Foto directa ${info.project.name}`,body:'Hola'}})).json();
- const pa=await a.newPage();await pa.goto('/#plaza');await pa.getByRole('article').filter({hasText:`Foto directa ${info.project.name}`}).getByRole('button',{name:'Ver conversación'}).click();
+ const pa=await a.newPage();await pa.goto('/#plaza');await pa.getByRole('article').filter({hasText:`Foto directa ${info.project.name}`}).getByRole('button',{name:'Leer y responder'}).click();
  await pa.getByRole('button',{name:'Adjuntar imagen'}).click();const sharp=(await import('sharp')).default;const buffer=await sharp({create:{width:80,height:80,channels:3,background:'#285d4c'}}).png().toBuffer();
  await pa.locator('input[type=file]').setInputFiles({name:'foto.png',mimeType:'image/png',buffer});await pa.getByRole('button',{name:'Compartir imagen',exact:true}).click();
  await expect(pa.getByRole('button',{name:'Ampliar imagen compartida'})).toBeVisible();

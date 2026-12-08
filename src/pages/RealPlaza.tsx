@@ -42,6 +42,11 @@ export function RealPlaza({ account, loaded, onAccess, onProfile, noticeTarget, 
   const [olderReplies, setOlderReplies] = useState<string | null>(null);
   const [replyPageLoading, setReplyPageLoading] = useState(false);
   const [active, setActive] = useState<string | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const composerTrigger = useRef<HTMLButtonElement>(null);
+  const postTitle = useRef<HTMLInputElement>(null);
+  const moveToComposer = useRef(false);
+  const restoreComposerFocus = useRef(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [topic, setTopic] = useState("cultura");
@@ -171,7 +176,27 @@ export function RealPlaza({ account, loaded, onAccess, onProfile, noticeTarget, 
     } catch (e) { setError(e instanceof Error ? e.message : "No pudimos publicar."); }
     finally { setBusy(false); }
   }
+  useEffect(() => {
+    if (active || busy) return;
+    if (composerOpen && moveToComposer.current) {
+      moveToComposer.current = false;
+      postTitle.current?.focus();
+    } else if (!composerOpen && restoreComposerFocus.current) {
+      restoreComposerFocus.current = false;
+      composerTrigger.current?.focus();
+    }
+  }, [active, busy, composerOpen, editing]);
+  function showComposer() {
+    restoreComposerFocus.current = false;
+    if (composerOpen) postTitle.current?.focus();
+    else { moveToComposer.current = true; setComposerOpen(true); }
+  }
+  function hideComposer() {
+    restoreComposerFocus.current = true;
+    setComposerOpen(false);
+  }
   async function finishPost() {
+    hideComposer();
     setPendingPost(null); setTitle(""); setContent(""); setPostSticker(""); setPostImage(null); setEditing(null);
     try { await refresh(); } catch { setError("Tu publicación se guardó, pero no pudimos actualizar la lista. Recarga la página para verla."); }
   }
@@ -242,7 +267,7 @@ export function RealPlaza({ account, loaded, onAccess, onProfile, noticeTarget, 
   const quote = replies.find(item => item.id === quoteId);
   const asTarget = (item: Reply) => ({ id: item.id, name: item.author, summary: item.body.slice(0, 160) || (item.imageId ? "Imagen" : "Sticker") });
   return <div className="page-content plaza-page real-plaza">
-    {!active && <section className="plaza-welcome plaza-photo-hero" aria-labelledby="real-plaza-title">
+    {!active && !ready && <section className="plaza-welcome plaza-photo-hero" aria-labelledby="real-plaza-title">
       <div className="plaza-welcome-copy"><h1 id="real-plaza-title">Las buenas conexiones empiezan compartiendo.</h1><p>Un espacio para conversar a tu ritmo y descubrir ideas de otras personas.</p></div>
       <HeroPhoto images={plazaHeroPhoto} alt="Personas conectando desde sus propios espacios" />
     </section>}
@@ -251,16 +276,38 @@ export function RealPlaza({ account, loaded, onAccess, onProfile, noticeTarget, 
       {listError && <p role="alert">{listError}</p>}
       {notice && <p role="status">{notice}</p>}
       <div className="real-plaza-list" hidden={!!active}>
-      <section className="real-plaza-panel" aria-labelledby="compose-title"><h2 id="compose-title">Comparte una conversación</h2>
+      <section className="real-plaza-panel real-plaza-feed" aria-labelledby="conversations-title">
+        <div className="real-plaza-feed-head"><h1 id="conversations-title">Conversaciones</h1>
+          <button ref={composerTrigger} type="button" className="button primary" aria-expanded={composerOpen} aria-controls="real-plaza-composer" disabled={busy || !!pendingPost || !!editing} onClick={() => composerOpen ? hideComposer() : showComposer()}>{composerOpen ? "Cerrar formulario" : "Publicar"}</button>
+        </div>
+        <div className="real-plaza-filters">
+        <form className="real-plaza-search" onSubmit={e => { e.preventDefault(); setSearch(searchDraft.trim()); }}><label className="field-label" htmlFor="real-plaza-search">Buscar conversaciones</label><input id="real-plaza-search" className="text-input" type="search" maxLength={100} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} placeholder="Busca por título o contenido"/><button type="submit" className="button secondary">Buscar</button>{search && <button type="button" className="button text" onClick={() => { setSearchDraft(''); setSearch(''); }}>Limpiar búsqueda</button>}</form>
+        <label className="field-label" htmlFor="real-plaza-topic-filter">Filtrar conversaciones por tema</label><select id="real-plaza-topic-filter" className="text-input" value={topicFilter} onChange={e => setTopicFilter(e.target.value)}><option value="todos">Todos los temas</option>{plazaTopics.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+        </div>
+      <section className="real-plaza-composer" id="real-plaza-composer" aria-labelledby="compose-title" hidden={!composerOpen}><h2 id="compose-title">{editing ? "Editar publicación" : "Comparte una conversación"}</h2>
         <form onSubmit={(e) => void submitPost(e)} className="real-plaza-form">
           <label>Tema<select value={topic} disabled={!!pendingPost} onChange={(e) => setTopic(e.target.value)}>{plazaTopics.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
-          <label>Título de la conversación<input value={title} disabled={!!pendingPost} onChange={(e) => setTitle(e.target.value)} maxLength={160} required /></label>
+          <label>Título de la conversación<input ref={postTitle} value={title} disabled={!!pendingPost} onChange={(e) => setTitle(e.target.value)} maxLength={160} required /></label>
           <label>Tu publicación<textarea value={content} disabled={!!pendingPost} onChange={(e) => setContent(e.target.value)} maxLength={5000} required={!postSticker} /></label>
           {!editing && <div className="real-compose-actions"><button type="button" className="sticker-trigger" aria-label="Elegir sticker" title="Elegir sticker" disabled={busy || !!pendingPost} onClick={() => setPicker("post")}><Sticker size={22} aria-hidden="true" /></button><button type="button" className="sticker-trigger" aria-label="Adjuntar imagen" title="Adjuntar imagen" disabled={busy || !!pendingPost} onClick={() => setPostImagePicker(true)}><ImagePlus size={22} aria-hidden="true" /></button></div>}
           {postImage && <div><p>Imagen lista para publicar</p><img src={postImagePreview} alt="Vista previa de la imagen adjunta" style={{maxWidth:'12rem',maxHeight:'12rem',objectFit:'contain'}} /><button type="button" className="button text" disabled={busy || !!pendingPost} onClick={() => setPostImage(null)}>Quitar imagen</button></div>}
           {postSticker && <div><StickerImage id={postSticker}/><button type="button" className="button text" disabled={busy || !!pendingPost} onClick={() => setPostSticker("")}>Quitar sticker</button></div>}
-          <div>{pendingPost ? <><button type="button" className="button primary" disabled={busy} onClick={() => { setBusy(true); setError(""); void uploadPostImage(pendingPost).finally(() => setBusy(false)); }}>Reintentar imagen</button><button type="button" className="button text" disabled={busy} onClick={() => { setError(""); void finishPost(); }}>Continuar sin imagen</button></> : <button className="button primary" disabled={busy}>{editing ? "Guardar cambios" : "Publicar"}</button>}{editing && <button type="button" className="button text" onClick={() => { setEditing(null); setTitle(""); setContent(""); }}>Cancelar edición</button>}</div>
+          <div>{pendingPost ? <><button type="button" className="button primary" disabled={busy} onClick={() => { setBusy(true); setError(""); void uploadPostImage(pendingPost).finally(() => setBusy(false)); }}>Reintentar imagen</button><button type="button" className="button text" disabled={busy} onClick={() => { setError(""); void finishPost(); }}>Continuar sin imagen</button></> : <button className="button primary" disabled={busy}>{editing ? "Guardar cambios" : "Publicar"}</button>}{editing && <button type="button" className="button text" onClick={() => { setEditing(null); setTitle(""); setContent(""); hideComposer(); }}>Cancelar edición</button>}</div>
         </form>
+      </section>
+        {newPosts && <div><p role="status">Hay conversaciones nuevas. Al actualizar volverás a las más recientes.</p><button type="button" className="button secondary" disabled={loading || loadingMore || busy} onClick={() => {setLoading(true);void refresh().catch(()=>setError('No pudimos actualizar las conversaciones. Inténtalo nuevamente.'));}}>Actualizar conversaciones</button></div>}
+        {loading ? <p role="status">Cargando conversaciones…</p> : filteredPosts.length === 0 ? <p>{search ? 'No encontramos conversaciones para esa búsqueda. Prueba con otras palabras.' : topicFilter === 'todos' ? 'Todavía no hay conversaciones. Puedes iniciar la primera.' : 'Aún no hay conversaciones de este tema. Prueba otro o inicia una.'}</p> : filteredPosts.map((post) => <article key={post.id} className="real-plaza-post">
+          <p>{post.author} · {plazaTopics.find((t) => t.id === post.topic)?.short}</p><h2>{post.title}</h2><p className="real-plaza-excerpt">{post.body}</p>
+          <button className="button secondary" disabled={busy} onClick={() => void openPost(post.id)}>Leer y responder</button>
+          {post.stickerId && <StickerImage id={post.stickerId}/>}
+          {post.imageId && <ImageView plaza image={{id:post.imageId,description:post.imageDescription || ""}} />}
+          {post.authorId === account?.id && !post.imageId && <button className="button text" disabled={busy} onClick={() => setImageTarget({kind:"post",id:post.id})}><ImagePlus size={16} aria-hidden="true" /> Agregar imagen</button>}
+          {post.authorId !== account?.id && <button className="button text" onClick={() => setReport({ kind: "post", id: post.id, author: post.author })}>Reportar publicación</button>}
+          {post.authorId !== account?.id && <button className="button text" disabled={busy} onClick={() => { setNotice(""); setInvitationNote(""); setInvitation({ kind: "post", id: post.id, author: post.author }); }}>Seguir conversando</button>}
+          {post.authorId !== account?.id && <button className="button text" disabled={busy} onClick={() => void blockPerson("post", post.id, post.authorId)}>Bloquear persona</button>}
+          {post.authorId === account?.id && <>{post.body && <button className="button text" disabled={busy || !!pendingPost} onClick={() => { setEditing(post.id); setTopic(post.topic); setTitle(post.title); setContent(post.body); setPostSticker(""); setPostImage(null); showComposer(); }}>Editar publicación</button>}<button className="button text" disabled={busy || !!pendingPost} onClick={() => { if (window.confirm("¿Eliminar esta publicación y sus respuestas?")) void remove(`/api/plaza/posts/${post.id}`, async () => { if (active === post.id) setActive(null); await refresh(); }); }}>Eliminar publicación</button></>}
+        </article>)}
+        {nextCursor && !loading && <button type="button" className="button secondary" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? 'Cargando…' : 'Cargar más conversaciones'}</button>}
       </section>
       <MyPlazaAppeals />
       <details className="real-plaza-panel" onToggle={(e) => { if (e.currentTarget.open) void loadBlocks(); }}>
@@ -270,22 +317,6 @@ export function RealPlaza({ account, loaded, onAccess, onProfile, noticeTarget, 
       </details>
       {account?.moderator && <PlazaModerationDesk />}
       {account?.moderator && <PlazaAppealDesk />}
-      <section className="real-plaza-panel" aria-labelledby="conversations-title"><h2 id="conversations-title">Conversaciones</h2>
-        <form className="real-plaza-search" onSubmit={e => { e.preventDefault(); setSearch(searchDraft.trim()); }}><label className="field-label" htmlFor="real-plaza-search">Buscar conversaciones</label><input id="real-plaza-search" className="text-input" type="search" maxLength={100} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} placeholder="Busca por título o contenido"/><button type="submit" className="button secondary">Buscar</button>{search && <button type="button" className="button text" onClick={() => { setSearchDraft(''); setSearch(''); }}>Limpiar búsqueda</button>}</form>
-        <label className="field-label" htmlFor="real-plaza-topic-filter">Filtrar conversaciones por tema</label><select id="real-plaza-topic-filter" className="text-input" value={topicFilter} onChange={e => setTopicFilter(e.target.value)}><option value="todos">Todos los temas</option>{plazaTopics.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
-        {newPosts && <div><p role="status">Hay conversaciones nuevas. Al actualizar volverás a las más recientes.</p><button type="button" className="button secondary" disabled={loading || loadingMore || busy} onClick={() => {setLoading(true);void refresh().catch(()=>setError('No pudimos actualizar las conversaciones. Inténtalo nuevamente.'));}}>Actualizar conversaciones</button></div>}
-        {loading ? <p role="status">Cargando conversaciones…</p> : filteredPosts.length === 0 ? <p>{search ? 'No encontramos conversaciones para esa búsqueda. Prueba con otras palabras.' : topicFilter === 'todos' ? 'Todavía no hay conversaciones. Puedes iniciar la primera.' : 'Aún no hay conversaciones de este tema. Prueba otro o inicia una.'}</p> : filteredPosts.map((post) => <article key={post.id} className="real-plaza-post">
-          <p>{post.author} · {plazaTopics.find((t) => t.id === post.topic)?.short}</p><h3>{post.title}</h3><p>{post.body}</p>{post.stickerId && <StickerImage id={post.stickerId}/>}
-          {post.imageId && <ImageView plaza image={{id:post.imageId,description:post.imageDescription || ""}} />}
-          {post.authorId === account?.id && !post.imageId && <button className="button text" disabled={busy} onClick={() => setImageTarget({kind:"post",id:post.id})}><ImagePlus size={16} aria-hidden="true" /> Agregar imagen</button>}
-          <button className="button secondary" disabled={busy} onClick={() => void openPost(post.id)}>Ver conversación</button>
-          {post.authorId !== account?.id && <button className="button text" onClick={() => setReport({ kind: "post", id: post.id, author: post.author })}>Reportar publicación</button>}
-          {post.authorId !== account?.id && <button className="button text" disabled={busy} onClick={() => { setNotice(""); setInvitationNote(""); setInvitation({ kind: "post", id: post.id, author: post.author }); }}>Seguir conversando</button>}
-          {post.authorId !== account?.id && <button className="button text" disabled={busy} onClick={() => void blockPerson("post", post.id, post.authorId)}>Bloquear persona</button>}
-          {post.authorId === account?.id && <>{post.body && <button className="button text" disabled={busy || !!pendingPost} onClick={() => { setEditing(post.id); setTopic(post.topic); setTitle(post.title); setContent(post.body); setPostSticker(""); setPostImage(null); }}>Editar publicación</button>}<button className="button text" disabled={busy || !!pendingPost} onClick={() => { if (window.confirm("¿Eliminar esta publicación y sus respuestas?")) void remove(`/api/plaza/posts/${post.id}`, async () => { if (active === post.id) setActive(null); await refresh(); }); }}>Eliminar publicación</button></>}
-        </article>)}
-        {nextCursor && !loading && <button type="button" className="button secondary" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? 'Cargando…' : 'Cargar más conversaciones'}</button>}
-      </section>
       </div>
       {selected && <section className="real-plaza-panel" aria-labelledby="thread-title"><button className="button text" disabled={busy} onClick={navigation.back}>← Volver a La Plaza</button><h2 id="thread-title" ref={threadHeading} tabIndex={-1}>{selected.title}</h2><ConversationMute key={selected.id} notices={notices} kind="post" id={selected.id}/><p>{selected.author} · {plazaTopics.find((t) => t.id === selected.topic)?.short}</p><p>{selected.body}</p>{selected.stickerId && <StickerImage id={selected.stickerId}/>}
         {selected.imageId && <ImageView plaza image={{id:selected.imageId,description:selected.imageDescription || ""}} />}
