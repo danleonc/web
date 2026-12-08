@@ -26,8 +26,9 @@ export function SharedRoom({
   onProfile,
   onConnections,
   scheduled,
+  onAgenda,
   ...stickerActions
-}: StickerActions & { profile: Profile | null; onProfile: () => void; onConnections: () => void; scheduled?: Offering | null }) {
+}: StickerActions & { profile: Profile | null; onProfile: () => void; onConnections: () => void; scheduled?: Offering | null; onAgenda?: () => void }) {
   const [report, setReport] = useState<{
     targetId: string;
     subject: string;
@@ -78,12 +79,13 @@ export function SharedRoom({
   );
   return (
     <div className="page-content shared-lab">
+      {onAgenda && <button className="button text" disabled={active} onClick={onAgenda}>← Volver a Mi agenda</button>}
       <p className="eyebrow">
         {accountsEnabled
-          ? "PILOTO · CUENTA Y ENCUENTROS"
+          ? scheduled ? "PILOTO · RECEPCIÓN" : "PILOTO · CUENTA Y ENCUENTROS"
           : "LABORATORIO LOCAL · CONEXIÓN ENTRE NAVEGADORES"}
       </p>
-      <h1>Un mismo encuentro, un estado compartido.</h1>
+      <h1>{scheduled ? scheduled.title : "Un mismo encuentro, un estado compartido."}</h1>
       <p className="page-description">
         {accountsEnabled ? (
           "Tu cuenta conserva reservas, bloqueos y mensajes para volver desde otro dispositivo. Este piloto aún no tiene moderación humana operativa."
@@ -109,7 +111,7 @@ export function SharedRoom({
           )}
         </span>
       </div>
-      {accountsEnabled && (
+      {accountsEnabled && (!onAgenda || !scheduled || !account.account?.canParticipate) && (
         <AccountPanel
           state={account}
           active={active}

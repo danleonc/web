@@ -652,6 +652,27 @@ test("los encuentros explican por qué no aceptan reservas", async ({browser},in
   } finally {await user.close();}
 });
 
+test("el piloto explica qué se comparte y la agenda no muestra ejemplos", async ({ browser }, info) => {
+  const context = await browser.newContext({ baseURL: "http://127.0.0.1:4190", ...info.project.use });
+  try {
+    await register(context, `agenda_privada_${info.project.name}`);
+    const page = await context.newPage();
+    await page.goto("/#agenda");
+    await expect(page.getByRole("heading", { name: "Mi agenda", exact: true })).toBeVisible();
+    await expect(page.getByText("Aún no tienes reservas.", { exact: false })).toBeVisible();
+    await expect(page.getByText(/Fechas y reservas de ejemplo/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Cómo funciona" }).click();
+    const privacy = page.getByRole("dialog", { name: "Tu espacio, tus decisiones" });
+    await expect(privacy).toContainText("tus publicaciones y respuestas se guardan en el servidor");
+    await expect(privacy.getByRole("button", { name: "Borrar todos mis datos de prueba" })).toHaveCount(0);
+    expect((await new AxeBuilder({ page }).include("dialog[open]").withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+    await page.screenshot({ path: info.outputPath("privacidad-del-piloto.png") });
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Descubrir encuentros" }).click();
+    await expect(page).toHaveURL(/#discover$/);
+  } finally { await context.close(); }
+});
+
 test("una reserva explica cuándo estará disponible el acceso", async ({browser},info) => {
   const user=await browser.newContext({baseURL:'http://127.0.0.1:4190',...info.project.use});
   try {
@@ -937,7 +958,15 @@ test("tres cuentas comparten una convocatoria programada", async ({ browser }, i
       await page.goto("/#discover");
       const card = page.getByRole("article").filter({ hasText: "Ideas tan locas que podrían funcionar" }).last();
       await card.getByRole("button", { name: "Reservar encuentro" }).click();
-      await card.getByRole("button", { name: "Entrar al encuentro" }).click();
+      await expect(card.getByText("Reserva confirmada")).toBeVisible();
+      await page.getByRole("button", { name: "Ver mi agenda" }).click();
+      await expect(page).toHaveURL(/#agenda$/);
+      await page.reload();
+      const reservation = page.getByRole("article").filter({ hasText: "Ideas tan locas que podrían funcionar" });
+      await expect(page.getByRole("article")).toHaveCount(1);
+      await expect(reservation.getByText("Reserva confirmada")).toBeVisible();
+      await reservation.getByRole("button", { name: "Entrar al encuentro" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Ideas tan locas que podrían funcionar" })).toBeVisible();
       await page.getByLabel(/Entiendo que esta prueba comparte/).check(); await page.getByRole("button", { name: "Conectar con esta sala" }).click();
       await expect(page.getByText("Conectado al servidor", { exact: true })).toBeVisible();
     }

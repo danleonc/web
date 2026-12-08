@@ -687,3 +687,13 @@ Los registros sintéticos de los ensayos se retiraron después del archivo autom
 **Recuperación de reencuentros local:** la bandeja distingue errores de carga de una lista vacía, permite reintentar y descarta respuestas anteriores; al volver a la aplicación actualiza la lista. Las pruebas cubren fallo y respuestas fuera de orden en escritorio y móvil simulado. Cambio local pendiente de publicación y despliegue.
 
 **Encuentros: recuperación de carga local.** La lista muestra un error con reintento si no se actualiza, conserva los encuentros ya cargados y descarta respuestas antiguas. Al cambiar de cuenta se limpia la lista anterior. Pasaron cuatro pruebas de recuperación y respuestas tardías en escritorio y móvil simulado; se verificaron además paginación y reserva, compilación y tipos. Axe no detectó infracciones en las secciones comprobadas y se revisó la captura móvil. La automatización agregada sigue sin ejecutarse en GitHub y el cambio no está desplegado.
+
+### Piloto protegido · privacidad y agenda · 7 de diciembre
+
+En la rama local `codex/nexafia-privacidad-agenda`, basada en `db29025`, el aviso del piloto diferencia publicaciones compartidas, mensajes de Conexiones y reservas/salas. No ofrece borrar datos locales como si fueran los de la cuenta. La maqueta conserva su aviso anterior.
+
+Encuentros descubre convocatorias y propuestas de reencuentro; Mi agenda muestra las reservas guardadas de la cuenta, permite entrar cuando abre la recepción y conserva cancelaciones y recordatorios de los encuentros. La recepción enlaza de vuelta a Mi agenda. El historial y la moderación siguen accesibles en Mi cuenta cuando corresponde.
+
+Se verificaron ocho escenarios del piloto en escritorio y los mismos ocho en móvil emulado con base ficticia, incluida la persistencia de reservas y una sala compartida por tres cuentas. Se compilaron el piloto y la maqueta. No se modificó el servidor, no se publicó ni se verificó este ajuste con un teléfono físico.
+
+Siguiente mejora recomendada: en La Plaza, mostrar primero conversaciones a las que sea fácil responder; mover el formulario detrás de una acción clara y comprobar si un participante sin guía logra responder y quiere volver.

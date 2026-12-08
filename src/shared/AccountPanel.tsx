@@ -23,14 +23,17 @@ export function AccountPanel({
   onProfile,
   onConnections,
   compact = false,
+  hideOfferings = false,
 }: {
   state: State;
   compact?: boolean;
+  hideOfferings?: boolean;
   active: boolean;
   onLogout: () => void;
   onProfile?: () => void;
   onConnections?: () => void;
 }) {
+  const showOfferings = !compact && !hideOfferings;
   const recoveryId = useId();
   const [mode, setMode] = useState<"login" | "register" | "recover">("login");
   const [username, setUsername] = useState("");
@@ -293,18 +296,18 @@ export function AccountPanel({
             !state.account.restriction && (
               <ModerationDesk key={state.account.id} />
             )}
-          {!compact &&
+          {showOfferings &&
             state.account.canParticipate &&
             !state.account.restriction && (
               <h3>Encuentros y reservas de tu cuenta</h3>
             )}
-          {!compact && state.account.canParticipate && (
+          {showOfferings && state.account.canParticipate && (
             <p className="small-text muted">
               Horarios en Santiago de Chile. Puedes elegir un encuentro por
               horario; las plazas se comparten entre todas las cuentas.
             </p>
           )}
-          {!compact && state.account.canParticipate && (
+          {showOfferings && state.account.canParticipate && (
             <div className="account-offerings">
               {state.activityPageLoading && <p role="status">Cargando encuentros…</p>}
               {state.activities.map((a) => (
@@ -344,7 +347,7 @@ export function AccountPanel({
               ))}
             </div>
           )}
-          {!compact && state.account.canParticipate && (state.activityOffset > 0 || state.nextActivityOffset !== null) && <nav aria-label="Páginas de reservas"><p className="small-text muted">La lista puede cambiar si se crean o cancelan encuentros.</p><div className="session-actions">{state.activityOffset > 0 && <button className="button secondary" disabled={state.busy || active} onClick={() => state.changeActivityPage(Math.max(0, state.activityOffset - 200))}>Encuentros anteriores</button>}{state.nextActivityOffset !== null && <button className="button secondary" disabled={state.busy || active} onClick={() => state.changeActivityPage(state.nextActivityOffset!)}>Más encuentros</button>}</div></nav>}
+          {showOfferings && state.account.canParticipate && (state.activityOffset > 0 || state.nextActivityOffset !== null) && <nav aria-label="Páginas de reservas"><p className="small-text muted">La lista puede cambiar si se crean o cancelan encuentros.</p><div className="session-actions">{state.activityOffset > 0 && <button className="button secondary" disabled={state.busy || active} onClick={() => state.changeActivityPage(Math.max(0, state.activityOffset - 200))}>Encuentros anteriores</button>}{state.nextActivityOffset !== null && <button className="button secondary" disabled={state.busy || active} onClick={() => state.changeActivityPage(state.nextActivityOffset!)}>Más encuentros</button>}</div></nav>}
           {!compact &&
             state.account.canParticipate &&
             state.rooms.length > 0 && (

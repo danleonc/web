@@ -458,7 +458,7 @@ function App() {
     { page: "discover", label: "Encuentros", icon: CalendarDays },
     { page: "agenda", label: "Mi agenda", icon: CheckCheck },
     { page: "profile", label: "Mi perfil", icon: Settings2 },
-    ...(sharedEnabled
+    ...(sharedEnabled && !realPlazaEnabled
       ? [
           {
             page: "shared" as const,
@@ -545,7 +545,7 @@ function App() {
             >
               <Icon size={20} />
               <span>{label}</span>
-              {target === "agenda" && state.reservations.length > 0 && (
+              {target === "agenda" && !realPlazaEnabled && state.reservations.length > 0 && (
                 <span className="nav-count">{state.reservations.length}</span>
               )}
             </button>
@@ -627,14 +627,14 @@ function App() {
                         : page === "profile"
                           ? "Mi perfil"
                           : page === "shared"
-                            ? "Cuenta y pruebas"
+                            ? (realPlazaEnabled ? "Sala del piloto" : "Cuenta y pruebas")
                             : "Encuentro de prueba"}
               </strong>
             </span>
           </div>
           <div className="topbar-right">
             <span className="demo-badge">
-              <span /> Prototipo interactivo
+              <span /> {realPlazaEnabled ? "Piloto privado" : "Prototipo interactivo"}
             </span>
             <button
               className="button text access-trigger"
@@ -658,13 +658,15 @@ function App() {
             </button>
           </div>
         </header>
-        <div className="demo-strip" role="region" aria-label="Aviso de maqueta">
+        <div className="demo-strip" role="region" aria-label={realPlazaEnabled ? "Aviso del piloto" : "Aviso de maqueta"}>
           <Sparkles size={14} />
           <span>
             {realPlazaEnabled && (page === "plaza" || page === "connections" || page === "discover")
               ? "Conversaciones compartidas entre cuentas en el entorno de pruebas."
               : realPlazaEnabled && page === "profile"
               ? "Tu perfil y tu foto de Conexiones se guardan en tu cuenta de pruebas."
+              : realPlazaEnabled && page === "agenda"
+              ? "Las reservas de Mi agenda son de tu cuenta del piloto y se guardan en el servidor."
               : page === "shared"
               ? accountsEnabled
                 ? "Piloto: tus reservas y mensajes se guardan en el servidor."
@@ -750,12 +752,16 @@ function App() {
                   scheduled={realPlazaEnabled ? scheduledMeeting : undefined}
                   profile={participationProfile}
                   onProfile={() => prepareProfile("shared")}
+                  onAgenda={realPlazaEnabled ? () => navigate("agenda") : undefined}
                   onConnections={() => navigate("connections")}
                 />
               </Suspense>
             </RoomLoadBoundary>
           )}
-          {page === "discover" && realPlazaEnabled && <RealMeetings onEnter={(meeting) => { setScheduledMeeting(meeting); navigate("shared"); }} onAccess={() => setAccessOpen(true)} />}
+          {(page === "discover" || page === "agenda") && realPlazaEnabled && (
+            <RealMeetings key={page} agenda={page === "agenda"} onBrowse={() => navigate(page === "agenda" ? "discover" : "agenda")}
+              onEnter={(meeting) => { setScheduledMeeting(meeting); navigate("shared"); }} onAccess={() => setAccessOpen(true)} />
+          )}
           {page === "discover" && !realPlazaEnabled && (
             <Discover
               profile={participationProfile}
@@ -792,7 +798,7 @@ function App() {
                 onPrivacy={() => setShowPrivacy(true)}
               />
             ))}
-          {page === "agenda" && (
+          {page === "agenda" && !realPlazaEnabled && (
             <Agenda
               state={{ ...state, profile: participationProfile }}
               onDiscover={() => navigate("discover")}
@@ -965,7 +971,8 @@ function App() {
               <AccountPanel
                 state={account}
                 active={false}
-                compact
+                compact={!realPlazaEnabled}
+                hideOfferings={realPlazaEnabled}
                 onLogout={() => {}}
               />
               {account.account?.canParticipate && (
@@ -1088,9 +1095,10 @@ function App() {
             </p>
             <h3>Sobre esta versión</h3>
             <p>
-              La Plaza y Conexiones son espacios de demostración con personas
-              y conversaciones de ejemplo. La guía de los encuentros utiliza
-              preguntas preparadas; no es una persona ni una IA conversacional.
+              {realPlazaEnabled
+                ? "Estás en el piloto privado. La Plaza, Conexiones y las reservas funcionan entre cuentas de prueba. La maqueta pública es una versión distinta."
+                : "La Plaza y Conexiones son espacios de demostración con personas y conversaciones de ejemplo."}{" "}
+              La guía de los encuentros utiliza preguntas preparadas; no es una persona ni una IA conversacional.
             </p>
           </div>
         </Modal>
@@ -1104,6 +1112,18 @@ function App() {
             <div className="privacy-illustration">
               <ShieldCheck size={32} />
             </div>
+            {realPlazaEnabled ? <>
+              <p>Estás en el <strong>piloto privado de Nexafia</strong>. Las acciones de tu cuenta no se guardan solo en este navegador.</p>
+              <ul className="privacy-list">
+                <li><strong>La Plaza:</strong> tus publicaciones y respuestas se guardan en el servidor y otras cuentas del piloto pueden verlas según las reglas de acceso y bloqueo.</li>
+                <li><strong>Conexiones:</strong> los mensajes privados se guardan en el servidor y se muestran a quienes participan en esa conexión. Tu foto no se publica en La Plaza; puedes decidir si la compartes con una conexión.</li>
+                <li><strong>Mi agenda y Encuentros:</strong> tus reservas se guardan en tu cuenta. Los mensajes de una sala son visibles a su grupo. Se conservan los últimos 50 por sala; los historiales archivados se eliminan a los 30 días.</li>
+                <li>Cerrar sesión o borrar datos del navegador no borra tu cuenta ni lo guardado en el servidor. No compartas información sensible en el piloto.</li>
+              </ul>
+              <button className="button secondary full" onClick={() => { setShowPrivacy(false); setAccessOpen(true); }}>
+                {account.account ? "Abrir Mi cuenta" : "Entrar a mi cuenta"}
+              </button>
+            </> : <>
             <p>
               Este es un prototipo local llamado provisionalmente{" "}
               <strong>Nexafia</strong>. La maqueta pública no crea cuentas ni
@@ -1161,6 +1181,7 @@ function App() {
             >
               Borrar todos mis datos de prueba
             </button>
+            </>}
           </div>
         </Modal>
       )}
